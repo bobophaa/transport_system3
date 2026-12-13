@@ -430,7 +430,7 @@ export default function BookingsPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+             បង្ហាញទិន្នន័យថ្មី
             </button>
             <button
               type="button"
@@ -465,19 +465,19 @@ export default function BookingsPage() {
             subtitle="សមាមាត្រនៃការកក់ក្នុងទំព័របច្ចុប្បន្ន"
             rows={[
               {
-                label: "បានបញ្ជាក់ (Confirmed)",
+                label: "បានបញ្ជាក់",
                 count: bookings.filter((b) => b.booking_status === "confirmed").length,
                 pct: Math.round((bookings.filter((b) => b.booking_status === "confirmed").length / Math.max(1, bookings.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "កំពុងរង់ចាំ (Pending)",
+                label: "កំពុងរង់ចាំ ",
                 count: bookings.filter((b) => b.booking_status === "pending").length,
                 pct: Math.round((bookings.filter((b) => b.booking_status === "pending").length / Math.max(1, bookings.length)) * 100),
                 barClass: "bg-amber-500",
               },
               {
-                label: "បានបញ្ចប់ (Completed)",
+                label: "បានបញ្ចប់ ",
                 count: bookings.filter((b) => b.booking_status === "completed").length,
                 pct: Math.round((bookings.filter((b) => b.booking_status === "completed").length / Math.max(1, bookings.length)) * 100),
                 barClass: "bg-blue-500",

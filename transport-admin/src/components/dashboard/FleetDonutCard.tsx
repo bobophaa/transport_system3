@@ -26,7 +26,7 @@ export default function FleetDonutCard({
   let offset = 0;
 
   return (
-    <DataCard title="ស្ថានភាពកងយានជំនិះ" bodyClassName="flex h-full flex-col justify-between p-5">
+    <DataCard title="ស្ថានភាពរថយន្ត" bodyClassName="flex h-full flex-col justify-between p-5">
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-around">
         {/* Donut ring */}
         <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">

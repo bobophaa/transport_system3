@@ -146,7 +146,7 @@ export default function PassengersPage() {
       },
       {
         id: "inactive",
-        label: "អសកម្ម / ផ្អាក",
+        label: "	គណនីមិនសកម្ម ",
         value: inactive.toLocaleString("en-US"),
         note: `${inactivePct}% ក្នុងទំព័រនេះ`,
         icon: UserX,
@@ -178,7 +178,7 @@ export default function PassengersPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+           បង្ហាញទិន្នន័យថ្មី
             </button>
             <button
               type="button"
@@ -203,19 +203,19 @@ export default function PassengersPage() {
             subtitle="សមាមាត្រគណនីសកម្ម និងអសកម្មក្នុងទំព័រនេះ"
             rows={[
               {
-                label: "គណនីសកម្ម (Active)",
+                label: "គណនីសកម្ម",
                 count: passengers.filter((p) => p.status === "active").length,
                 pct: Math.round((passengers.filter((p) => p.status === "active").length / Math.max(1, passengers.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "ត្រូវបានផ្អាក (Suspended)",
+                label: "ត្រូវបានផ្អាក ",
                 count: passengers.filter((p) => p.status === "suspended").length,
                 pct: Math.round((passengers.filter((p) => p.status === "suspended").length / Math.max(1, passengers.length)) * 100),
                 barClass: "bg-amber-500",
               },
               {
-                label: "អសកម្ម (Inactive)",
+                label: "អសកម្ម",
                 count: passengers.filter((p) => p.status !== "active" && p.status !== "suspended").length,
                 pct: Math.round((passengers.filter((p) => p.status !== "active" && p.status !== "suspended").length / Math.max(1, passengers.length)) * 100),
                 barClass: "bg-slate-400",

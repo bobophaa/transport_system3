@@ -313,7 +313,7 @@ export default function DriversPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+         បង្ហាញទិន្នន័យថ្មី
             </button>
             <button type="button" onClick={openCreate} className={ui.primaryBtn}>
               <Plus className="h-4 w-4" />
@@ -334,19 +334,19 @@ export default function DriversPage() {
             subtitle="សមាមាត្រគណនីបើកបរ និងបុគ្គលិក"
             rows={[
               {
-                label: "កំពុងធ្វើការ (Active)",
+                label: "កំពុងធ្វើការ",
                 count: activeCount,
                 pct: Math.round((activeCount / Math.max(1, drivers.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "អសកម្ម (Inactive)",
+                label: "អសកម្ម ",
                 count: drivers.filter((d) => d.status === "inactive").length,
                 pct: Math.round((drivers.filter((d) => d.status === "inactive").length / Math.max(1, drivers.length)) * 100),
                 barClass: "bg-slate-400",
               },
               {
-                label: "ត្រូវបានផ្អាក (Suspended)",
+                label: "ត្រូវបានផ្អាក",
                 count: drivers.filter((d) => d.status === "suspended").length,
                 pct: Math.round((drivers.filter((d) => d.status === "suspended").length / Math.max(1, drivers.length)) * 100),
                 barClass: "bg-red-500",

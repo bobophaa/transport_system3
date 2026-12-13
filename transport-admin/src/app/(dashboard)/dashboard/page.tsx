@@ -352,7 +352,7 @@ export default function DashboardPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+            បង្ហាញទិន្នន័យថ្មី
             </button>
             <Link href="/reports" className={ui.primaryBtn}>
               <TrendingUp className="h-4 w-4" />

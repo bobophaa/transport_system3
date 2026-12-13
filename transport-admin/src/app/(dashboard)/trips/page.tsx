@@ -337,25 +337,25 @@ export default function TripsPage() {
             subtitle="ស្ថានភាពជើងដំណើរក្នុងទំព័របច្ចុប្បន្ន"
             rows={[
               {
-                label: "បានកំណត់ពេល (Scheduled)",
+                label: "បានកំណត់ពេល",
                 count: trips.filter((t) => t.status === "scheduled").length,
                 pct: Math.round((trips.filter((t) => t.status === "scheduled").length / Math.max(1, trips.length)) * 100),
                 barClass: "bg-blue-500",
               },
               {
-                label: "កំពុងឡើងឡាន / ធ្វើដំណើរ",
+                label: "កំពុងធ្វើដំណើរ",
                 count: trips.filter((t) => t.status === "boarding" || t.status === "ongoing").length,
                 pct: Math.round((trips.filter((t) => t.status === "boarding" || t.status === "ongoing").length / Math.max(1, trips.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "បានបញ្ចប់ (Completed)",
+                label: "បានបញ្ចប់",
                 count: trips.filter((t) => t.status === "completed").length,
                 pct: Math.round((trips.filter((t) => t.status === "completed").length / Math.max(1, trips.length)) * 100),
                 barClass: "bg-slate-500",
               },
               {
-                label: "បានបោះបង់ (Cancelled)",
+                label: "បានបោះបង់ ",
                 count: trips.filter((t) => t.status === "cancelled").length,
                 pct: Math.round((trips.filter((t) => t.status === "cancelled").length / Math.max(1, trips.length)) * 100),
                 barClass: "bg-red-500",

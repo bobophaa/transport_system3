@@ -46,7 +46,7 @@ export default function BookingTrendCard({ data }: BookingTrendCardProps) {
 
   return (
     <DataCard
-      title="និន្នាការប្រចាំសប្តាហ៍"
+      title="ចំណូលប្រចាំសប្តាហ៍"
       headerRight={
         <div className="inline-flex rounded-lg bg-surface p-0.5">
           {(
