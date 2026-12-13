@@ -342,7 +342,7 @@ export default function DashboardPage() {
       <PageTopBar
         icon={LayoutGrid}
         title={`${getGreeting()}, ${adminName}`}
-        description="នេះជាទិន្នន័យសង្ខេបនៃប្រតិបត្តិការដឹកជញ្ជូន និងចំណូលប្រចាំថ្ងៃ។"
+        description="ទិន្នន័យសង្ខេបនៃអំពីការធ្វើដំណើរ និងចំណូលប្រចាំថ្ងៃ"
         actions={
           <>
             <button

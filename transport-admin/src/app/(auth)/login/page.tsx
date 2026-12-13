@@ -196,10 +196,10 @@ export default function LoginPage() {
         <div className="rounded-3xl bg-white p-8 shadow-2xl sm:p-10">
           <div className="mb-8">
             <h2 className="text-3xl font-bold leading-[1.6] text-[#0F1F3D] dark:text-white">
-              សូមស្វាគមន៍ត្រឡប់មកវិញ
+            សូមស្វាគមន៍មកកាន់ CamRide
             </h2>
             <p className="mt-1 text-base leading-7 text-slate-500">
-              សូមចូលប្រព័ន្ធដើម្បីបន្តទៅកាន់ផ្ទាំងគ្រប់គ្រង
+            សូមចូលគណនីរបស់អ្នក ដើម្បីបន្តប្រើប្រាស់ប្រព័ន្ធ
             </p>
           </div>
 
