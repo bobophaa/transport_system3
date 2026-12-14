@@ -135,7 +135,7 @@ export default function FleetDonutCard({
           </p>
         </div>
         <div>
-          <span className="text-[11px] text-muted">ចំណុះកៅអី</span>
+          <span className="text-[11px] text-muted">ចំនូនកៅអី</span>
           <p className="mt-0.5 text-sm font-bold text-accent tabular-nums">
             {totalSeats.toLocaleString("en-US")}
           </p>
