@@ -12,7 +12,6 @@ import {
   XCircle,
   Loader2,
   Eye,
-  Plus,
   QrCode,
   ShieldCheck,
 } from "lucide-react";
@@ -29,17 +28,9 @@ import { CalendarClock, Users, BarChart2 } from "lucide-react";
 import {
   cancelBooking,
   checkInBooking,
-  createBooking,
   getBookingById,
   getBookings,
 } from "@/services/bookings";
-import {
-  getTrips,
-  getTripSeats,
-  holdTripSeats,
-  releaseTripSeatHolds,
-} from "@/services/trips";
-import { getRouteStations } from "@/services/routes";
 import {
   generatePaymentQR,
   getPaymentStatus,
@@ -54,9 +45,6 @@ import type {
   ApiBookingStatus,
   ApiPaymentQRResult,
   ApiPaymentResult,
-  ApiStation,
-  ApiTrip,
-  ApiTripSeat,
 } from "@/types/api";
 
 const PAGE_SIZE = 10;
@@ -102,18 +90,6 @@ export default function BookingsPage() {
 
   const [detail, setDetail] = useState<ApiBookingDetails | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
-
-  const [showCreate, setShowCreate] = useState(false);
-  const [trips, setTrips] = useState<ApiTrip[]>([]);
-  const [selectedTripId, setSelectedTripId] = useState("");
-  const [tripSeats, setTripSeats] = useState<ApiTripSeat[]>([]);
-  const [routeStations, setRouteStations] = useState<ApiStation[]>([]);
-  const [boardingStopId, setBoardingStopId] = useState("");
-  const [dropoffStopId, setDropoffStopId] = useState("");
-  const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
-  const [holdMsg, setHoldMsg] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState("");
 
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [qrResult, setQrResult] = useState<ApiPaymentQRResult | null>(null);
@@ -202,116 +178,6 @@ export default function BookingsPage() {
       setError(getApiErrorMessage(err));
     } finally {
       setDetailLoading(false);
-    }
-  }
-
-  async function loadTripContext(trip: ApiTrip) {
-    const [seats, stations] = await Promise.all([
-      getTripSeats(trip.trip_id),
-      getRouteStations(trip.route_id).catch(() => [] as ApiStation[]),
-    ]);
-    setTripSeats(seats);
-    setRouteStations(stations);
-    setBoardingStopId("");
-    setDropoffStopId("");
-  }
-
-  async function openCreateModal() {
-    setShowCreate(true);
-    setFormError("");
-    setHoldMsg("");
-    setSelectedSeatIds([]);
-    try {
-      const res = await getTrips({ page: 1, per_page: 50, status: "scheduled" });
-      setTrips(res.data);
-      if (res.data[0]) {
-        setSelectedTripId(String(res.data[0].trip_id));
-        await loadTripContext(res.data[0]);
-      }
-    } catch (err) {
-      setFormError(getApiErrorMessage(err));
-    }
-  }
-
-  async function handleTripChange(idStr: string) {
-    setSelectedTripId(idStr);
-    setSelectedSeatIds([]);
-    setHoldMsg("");
-    const trip = trips.find((t) => String(t.trip_id) === idStr);
-    if (!trip) return;
-    try {
-      await loadTripContext(trip);
-    } catch (err) {
-      setFormError(getApiErrorMessage(err));
-    }
-  }
-
-  function toggleSeat(seatId: number) {
-    setSelectedSeatIds((prev) =>
-      prev.includes(seatId) ? prev.filter((id) => id !== seatId) : [...prev, seatId]
-    );
-  }
-
-  async function handleHoldSeats() {
-    if (!selectedTripId || selectedSeatIds.length === 0) return;
-    setFormError("");
-    setHoldMsg("");
-    try {
-      const res = await holdTripSeats(Number(selectedTripId), selectedSeatIds);
-      const msg = `បានរក្សាទុក ${res.seat_ids.length} កៅអីរហូតដល់ ${formatDateTime(res.expires_at).time}`;
-      setHoldMsg(msg);
-      toast.success(msg);
-      setTripSeats(await getTripSeats(Number(selectedTripId)));
-    } catch (err) {
-      const msg = getApiErrorMessage(err);
-      setFormError(msg);
-      toast.error(msg);
-    }
-  }
-
-  async function handleReleaseSeats() {
-    if (!selectedTripId) return;
-    setFormError("");
-    setHoldMsg("");
-    try {
-      await releaseTripSeatHolds(Number(selectedTripId));
-      const msg = "បានដោះលែងកៅអីដែលបានរក្សាទុក";
-      setHoldMsg(msg);
-      toast.info(msg);
-      setTripSeats(await getTripSeats(Number(selectedTripId)));
-    } catch (err) {
-      const msg = getApiErrorMessage(err);
-      setFormError(msg);
-      toast.error(msg);
-    }
-  }
-
-  async function handleCreateBooking(e: React.FormEvent) {
-    e.preventDefault();
-    if (!selectedTripId || selectedSeatIds.length === 0) {
-      const msg = "សូមជ្រើសរើសជើងដំណើរ និងកៅអីយ៉ាងតិច ១";
-      setFormError(msg);
-      toast.warning(msg);
-      return;
-    }
-    setSubmitting(true);
-    setFormError("");
-    try {
-      await createBooking({
-        trip_id: Number(selectedTripId),
-        seat_ids: selectedSeatIds,
-        boarding_stop_id: boardingStopId ? Number(boardingStopId) : undefined,
-        dropoff_stop_id: dropoffStopId ? Number(dropoffStopId) : undefined,
-      });
-      setShowCreate(false);
-      toast.success("បង្កើតការកក់សំបុត្រដោយជោគជ័យ");
-      await loadBookings();
-    } catch (err) {
-      const msg = getApiErrorMessage(err);
-      setFormError(msg);
-      toast.error(msg);
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -445,10 +311,6 @@ export default function BookingsPage() {
             >
               <QrCode className="h-4 w-4" />
               ផ្ទៀងផ្ទាត់ KHQR
-            </button>
-            <button type="button" onClick={openCreateModal} className={ui.primaryBtn}>
-              <Plus className="h-4 w-4" />
-              បន្ថែមការកក់
             </button>
           </>
         }
@@ -780,133 +642,6 @@ export default function BookingsPage() {
             </div>
           )
         )}
-      </ModalShell>
-
-      {/* Create Booking Modal */}
-      <ModalShell
-        open={showCreate}
-        onClose={() => setShowCreate(false)}
-        title="បន្ថែមការកក់ថ្មី"
-        error={formError}
-        maxWidth="lg"
-      >
-        {holdMsg && (
-          <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-700">
-            {holdMsg}
-          </div>
-        )}
-        <form onSubmit={handleCreateBooking} className="space-y-4">
-          <div>
-            <label className={ui.label}>ជ្រើសរើសជើងដំណើរ</label>
-            <select
-              value={selectedTripId}
-              onChange={(e) => handleTripChange(e.target.value)}
-              className={ui.input}
-            >
-              {trips.map((t) => (
-                <option key={t.trip_id} value={t.trip_id}>
-                  #TRP-{t.trip_id} · Route #{t.route_id} (
-                  {formatDateTime(t.departure_datetime).date}) · ${t.final_price}
-                </option>
-              ))}
-            </select>
-          </div>
-          {routeStations.length > 0 && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={ui.label}>ស្ថានីយ៍ឡើងឡាន</label>
-                <select
-                  value={boardingStopId}
-                  onChange={(e) => setBoardingStopId(e.target.value)}
-                  className={ui.input}
-                >
-                  <option value="">លំនាំដើម</option>
-                  {routeStations.map((st) => (
-                    <option key={st.station_id} value={st.station_id}>
-                      {st.stop_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className={ui.label}>ស្ថានីយ៍ចុះឡាន</label>
-                <select
-                  value={dropoffStopId}
-                  onChange={(e) => setDropoffStopId(e.target.value)}
-                  className={ui.input}
-                >
-                  <option value="">លំនាំដើម</option>
-                  {routeStations.map((st) => (
-                    <option key={st.station_id} value={st.station_id}>
-                      {st.stop_name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          )}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs font-semibold text-muted">
-                ជ្រើសរើសកៅអីទំនេរ ({selectedSeatIds.length} បានជ្រើស)
-              </label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleHoldSeats}
-                  disabled={selectedSeatIds.length === 0}
-                  className="text-xs font-semibold text-amber-600 hover:underline disabled:opacity-40"
-                >
-                  រក្សាទុក (Hold)
-                </button>
-                <button
-                  type="button"
-                  onClick={handleReleaseSeats}
-                  className="text-xs font-semibold text-muted hover:underline"
-                >
-                  ដោះលែង
-                </button>
-              </div>
-            </div>
-            <div className="grid max-h-48 grid-cols-4 gap-2 overflow-y-auto p-1">
-              {tripSeats.map((s) => {
-                const available = s.status === "available";
-                const picked = selectedSeatIds.includes(s.seat_id);
-                return (
-                  <button
-                    key={s.trip_seat_id}
-                    type="button"
-                    disabled={!available}
-                    onClick={() => toggleSeat(s.seat_id)}
-                    className={cn(
-                      "rounded-lg border px-2 py-2 text-xs font-semibold transition-colors",
-                      picked
-                        ? "border-accent bg-accent text-white"
-                        : available
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                          : "cursor-not-allowed border-line bg-slate-100 text-muted opacity-50"
-                    )}
-                  >
-                    {s.seat_number}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowCreate(false)}
-              className={ui.secondaryBtn}
-            >
-              បោះបង់
-            </button>
-            <button type="submit" disabled={submitting} className={ui.primaryBtn}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              បង្កើតការកក់
-            </button>
-          </div>
-        </form>
       </ModalShell>
 
       {/* ABA KHQR Modal */}
