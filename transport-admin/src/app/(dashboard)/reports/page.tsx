@@ -13,6 +13,7 @@ import {
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import { ui } from "@/components/ui/uiClasses";
 import BookingTrendCard from "@/components/dashboard/BookingTrendCard";
@@ -35,6 +36,8 @@ export default function ReportsPage() {
   const [passengerTotal, setPassengerTotal] = useState(0);
   const [bookingTotal, setBookingTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [error, setError] = useState("");
 
   const loadData = useCallback(async () => {
@@ -118,6 +121,11 @@ export default function ReportsPage() {
       status: r.status,
     }));
   }, [routes, trips, bookings, locMap]);
+
+  const { pagedItems: pagedRouteBreakdown, safePage, totalPages } = useMemo(
+    () => paginateItems(routeBreakdown, page, pageSize),
+    [routeBreakdown, page, pageSize]
+  );
 
   const statusBreakdown = useMemo(() => {
     const counts = {
@@ -234,6 +242,20 @@ export default function ReportsPage() {
             <DataCard
               title="ចំណូលតាមផ្លូវធ្វើដំណើរ"
               subtitle="ប្រៀបធៀបការកក់ និងចំណូលតាមផ្លូវនីមួយៗ"
+              footer={
+                <TablePagination
+                  page={safePage}
+                  totalPages={totalPages}
+                  totalItems={routeBreakdown.length}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                  itemLabel="ផ្លូវ"
+                />
+              }
             >
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -253,7 +275,7 @@ export default function ReportsPage() {
                         </td>
                       </tr>
                     ) : (
-                      routeBreakdown.map((r) => (
+                      pagedRouteBreakdown.map((r) => (
                         <tr key={r.route} className={ui.tr}>
                           <td className={`${ui.td} font-semibold text-ink`}>
                             {r.route}

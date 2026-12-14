@@ -9,8 +9,6 @@ import {
   Pencil,
   XCircle,
   Armchair,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   CheckCircle,
 } from "lucide-react";
@@ -18,6 +16,7 @@ import { cn } from "@/lib/utils";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -89,6 +88,7 @@ export default function TripsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [statusFilter, setStatusFilter] = useState<"all" | ApiTripStatus>("all");
   const [dateFilter, setDateFilter] = useState("");
 
@@ -118,7 +118,7 @@ export default function TripsPage() {
       await Promise.allSettled([
         getTrips({
           page,
-          per_page: PAGE_SIZE,
+          per_page: pageSize,
           status: statusFilter === "all" ? undefined : statusFilter,
           date: dateFilter || undefined,
         }),
@@ -142,7 +142,7 @@ export default function TripsPage() {
     if (drvRes.status === "fulfilled") setDrivers(drvRes.value.data);
     if (errors.length > 0) setError(errors.join(" · "));
     setLoading(false);
-  }, [page, statusFilter, dateFilter]);
+  }, [page, pageSize, statusFilter, dateFilter]);
 
   useEffect(() => {
     loadData();
@@ -316,7 +316,7 @@ export default function TripsPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+               បង្ហាញទិន្នន័យថ្មី
             </button>
             <button type="button" onClick={openCreate} className={ui.primaryBtn}>
               <Plus className="h-4 w-4" />
@@ -440,29 +440,18 @@ export default function TripsPage() {
           </>
         }
         footer={
-          <>
-            <span>
-              ទំព័រ {page} នៃ {totalPages} · សរុប {total} ជើង
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </>
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="ជើង"
+          />
         }
       >
         <div className="overflow-x-auto">

@@ -15,6 +15,7 @@ import {
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -43,6 +44,8 @@ export default function LocationsPage() {
   const [formError, setFormError] = useState("");
 
   const [name, setName] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [nameKm, setNameKm] = useState("");
   const [address, setAddress] = useState("");
   const [latitude, setLatitude] = useState("");
@@ -75,6 +78,11 @@ export default function LocationsPage() {
         (l.address ?? "").toLowerCase().includes(q)
     );
   }, [locations, query]);
+
+  const { pagedItems: pagedLocations, safePage, totalPages } = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -271,7 +279,10 @@ export default function LocationsPage() {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="ស្វែងរកទីតាំង..."
                 className={ui.searchInput}
               />
@@ -280,6 +291,20 @@ export default function LocationsPage() {
               សរុប <span className="font-semibold text-ink">{filtered.length}</span> ទីតាំង
             </p>
           </>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="ទីតាំង"
+          />
         }
       >
         <div className="overflow-x-auto">
@@ -310,7 +335,7 @@ export default function LocationsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((loc) => (
+                pagedLocations.map((loc) => (
                   <tr key={loc.location_id} className={ui.tr}>
                     <td className={`${ui.td} font-mono text-xs font-semibold text-muted`}>
                       LOC-{loc.location_id}

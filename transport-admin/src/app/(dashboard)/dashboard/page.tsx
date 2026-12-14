@@ -19,6 +19,7 @@ import {
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import { ui } from "@/components/ui/uiClasses";
 
@@ -71,6 +72,7 @@ function getGreeting(): string {
 
 export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
+  const [tripsPage, setTripsPage] = useState(1);
   const [error, setError] = useState("");
   const [adminName, setAdminName] = useState("Admin");
 
@@ -229,7 +231,7 @@ export default function DashboardPage() {
       id: "revenue",
       label: "ចំណូលសរុប",
       value: `$${totalRevenue.toLocaleString("en-US")}`,
-      note: "ពីការកក់សកម្ម",
+      note: "ប្រាក់ចំណូលដែលទទួលបាន",
       badge: `${confirmedCount} បានបញ្ជាក់`,
       icon: Banknote,
       tone: "accent",
@@ -312,7 +314,7 @@ export default function DashboardPage() {
   }, [routes, trips, bookings, locMap]);
 
   const recentTrips: TripRow[] = useMemo(() => {
-    return trips.slice(0, 5).map((trip) => {
+    return trips.map((trip) => {
       const route = routeMap[trip.route_id];
       const vehicle = vehicleMap[trip.vehicle_id];
       const { date, time } = formatDateTime(trip.departure_datetime);
@@ -336,6 +338,12 @@ export default function DashboardPage() {
       };
     });
   }, [trips, routeMap, vehicleMap, vTypeMap, locMap]);
+
+  const {
+    pagedItems: pagedRecentTrips,
+    safePage: safeTripsPage,
+    totalPages: recentTripsTotalPages,
+  } = useMemo(() => paginateItems(recentTrips, tripsPage, 5), [recentTrips, tripsPage]);
 
   return (
     <div className={ui.page}>
@@ -398,6 +406,18 @@ export default function DashboardPage() {
                 មើលទាំងអស់
               </Link>
             }
+            footer={
+              recentTrips.length > 0 ? (
+                <TablePagination
+                  page={safeTripsPage}
+                  totalPages={recentTripsTotalPages}
+                  totalItems={recentTrips.length}
+                  onPageChange={setTripsPage}
+                  itemLabel="ជើង"
+                  compact
+                />
+              ) : undefined
+            }
           >
             {loading && trips.length === 0 ? (
               <div className="flex items-center justify-center gap-2 py-12 text-xs text-muted">
@@ -420,7 +440,7 @@ export default function DashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recentTrips.map((trip) => (
+                    {pagedRecentTrips.map((trip) => (
                       <tr
                         key={trip.id}
                         className="border-b border-line last:border-0 hover:bg-surface/50"

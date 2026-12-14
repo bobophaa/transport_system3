@@ -1,11 +1,13 @@
 "use client";
 
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search,
   Plus,
   MapPin,
   Clock,
+  Compass,
   TrendingUp,
   Loader2,
   RefreshCw,
@@ -18,6 +20,7 @@ import { cn } from "@/lib/utils";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -63,6 +66,8 @@ export default function RoutesPage() {
   const [locations, setLocations] = useState<ApiLocation[]>([]);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [error, setError] = useState("");
 
   const [showModal, setShowModal] = useState(false);
@@ -115,6 +120,11 @@ export default function RoutesPage() {
       return label.includes(q) || String(r.route_id).includes(q);
     });
   }, [routes, locMap, query]);
+
+  const { pagedItems: pagedRoutes, safePage, totalPages } = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   function openCreate() {
     setEditingRoute(null);
@@ -258,6 +268,17 @@ export default function RoutesPage() {
             routes.length
         )
       : 0;
+  const totalDistanceKm = routes.reduce((s, r) => s + (r.distance_km || 0), 0);
+  const maxDistanceKm =
+    routes.length > 0 ? Math.max(...routes.map((r) => r.distance_km || 0)) : 0;
+  const connectedLocationsCount = useMemo(() => {
+    const ids = new Set<number>();
+    for (const r of routes) {
+      ids.add(r.origin_id);
+      ids.add(r.destination_id);
+    }
+    return ids.size;
+  }, [routes]);
 
   const kpiItems: KpiItem[] = [
     {
@@ -286,11 +307,11 @@ export default function RoutesPage() {
       tone: "blue",
     },
     {
-      id: "duration",
-      label: "រយៈពេលមធ្យម",
-      value: `${avgDuration} នាទី`,
-      note: "ពេលធ្វើដំណើរមធ្យម",
-      icon: Clock,
+      id: "distance",
+      label: "ចម្ងាយបណ្តាញសរុប",
+      value: `${totalDistanceKm.toLocaleString("en-US")} km`,
+      note: maxDistanceKm > 0 ? `ឆ្ងាយបំផុត ${maxDistanceKm} km` : "ចម្ងាយផ្លូវសរុប",
+      icon: Compass,
       tone: "violet",
     },
   ];
@@ -310,7 +331,7 @@ export default function RoutesPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+        បង្ហាញទិន្នន័យថ្មី
             </button>
             <button type="button" onClick={openCreate} className={ui.primaryBtn}>
               <Plus className="h-4 w-4" />
@@ -331,19 +352,19 @@ export default function RoutesPage() {
             subtitle="សមាមាត្រផ្លូវធ្វើដំណើរតាមស្ថានភាព"
             rows={[
               {
-                label: "ផ្លូវសកម្ម (Active)",
+                label: "ផ្លូវសកម្ម ",
                 count: activeCount,
                 pct: Math.round((activeCount / Math.max(1, routes.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "តាមរដូវកាល (Seasonal)",
+                label: "តាមរដូវកាល",
                 count: routes.filter((r) => r.status === "seasonal").length,
                 pct: Math.round((routes.filter((r) => r.status === "seasonal").length / Math.max(1, routes.length)) * 100),
                 barClass: "bg-amber-500",
               },
               {
-                label: "អសកម្ម (Inactive)",
+                label: "អសកម្ម ",
                 count: routes.filter((r) => r.status === "inactive").length,
                 pct: Math.round((routes.filter((r) => r.status === "inactive").length / Math.max(1, routes.length)) * 100),
                 barClass: "bg-red-500",
@@ -363,13 +384,13 @@ export default function RoutesPage() {
               },
               {
                 label: "រយៈពេលមធ្យម",
-                value: `${avgDuration} នាទី`,
+                value: `${Math.floor(avgDuration / 60)} ម៉ោង ${avgDuration % 60} នាទី`,
                 icon: Clock,
                 iconClass: "text-blue-500",
               },
               {
-                label: "ទីតាំងក្នុងប្រព័ន្ធ",
-                value: `${locations.length} ខេត្ត-ក្រុង`,
+                label: "ទីតាំងបានភ្ជាប់ផ្លូវ",
+                value: `${connectedLocationsCount} ខេត្ត-ក្រុង`,
                 icon: MapPin,
                 iconClass: "text-emerald-500",
               },
@@ -392,7 +413,10 @@ export default function RoutesPage() {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="ស្វែងរកផ្លូវ..."
                 className={ui.searchInput}
               />
@@ -401,6 +425,20 @@ export default function RoutesPage() {
               សរុប <span className="font-semibold text-ink">{filtered.length}</span> ផ្លូវ
             </p>
           </>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="ផ្លូវ"
+          />
         }
       >
         <div className="overflow-x-auto">
@@ -432,7 +470,7 @@ export default function RoutesPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((r) => (
+                pagedRoutes.map((r) => (
                   <tr key={r.route_id} className={ui.tr}>
                     <td className={`${ui.td} font-mono text-xs font-semibold text-muted`}>
                       RT-{r.route_id}

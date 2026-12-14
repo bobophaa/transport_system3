@@ -9,8 +9,6 @@ import {
   Plus,
   RefreshCw,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
@@ -20,6 +18,7 @@ import ErrorBanner from "@/components/ui/ErrorBanner";
 import { ui } from "@/components/ui/uiClasses";
 import { Ticket, BarChart2 } from "lucide-react";
 import PassengerTable from "@/components/passengers/PassengerTable";
+import TablePagination from "@/components/ui/TablePagination";
 import {
   createPassenger,
   deletePassenger,
@@ -36,6 +35,7 @@ export default function PassengersPage() {
   const [passengers, setPassengers] = useState<ApiPassenger[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -55,7 +55,7 @@ export default function PassengersPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await getPassengers({ page, per_page: PAGE_SIZE });
+      const res = await getPassengers({ page, per_page: pageSize });
       setPassengers(res.data);
       setTotal(res.meta?.total ?? res.data.length);
       setTotalPages(Math.max(1, res.meta?.total_pages ?? 1));
@@ -64,7 +64,7 @@ export default function PassengersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, pageSize]);
 
   useEffect(() => {
     loadData();
@@ -254,31 +254,18 @@ export default function PassengersPage() {
         loading={loading}
         onDelete={handleDelete}
         footer={
-          totalPages > 1 ? (
-            <>
-              <span>
-                ទំព័រ {page} នៃ {totalPages}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </>
-          ) : undefined
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="អ្នកដំណើរ"
+          />
         }
       />
 

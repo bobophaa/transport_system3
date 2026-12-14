@@ -10,7 +10,7 @@ interface ModalShellProps {
   title: string;
   subtitle?: string;
   error?: string;
-  maxWidth?: "sm" | "md" | "lg";
+  maxWidth?: "sm" | "md" | "lg" | "xl" | "2xl";
   children: React.ReactNode;
 }
 
@@ -18,6 +18,8 @@ const WIDTH_CLASS = {
   sm: "max-w-sm",
   md: "max-w-md",
   lg: "max-w-lg",
+  xl: "max-w-2xl",
+  "2xl": "max-w-4xl",
 };
 
 /**
@@ -52,7 +54,7 @@ export default function ModalShell({
     >
       <div
         className={cn(
-          "w-full rounded-2xl border border-line bg-white p-6 shadow-2xl",
+          "max-h-[92vh] w-full overflow-y-auto rounded-2xl border border-line bg-white p-6 shadow-2xl",
           WIDTH_CLASS[maxWidth]
         )}
         onClick={(e) => e.stopPropagation()}

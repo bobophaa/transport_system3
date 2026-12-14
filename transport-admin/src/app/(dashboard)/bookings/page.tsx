@@ -8,8 +8,6 @@ import {
   Clock,
   DollarSign,
   Ticket,
-  ChevronLeft,
-  ChevronRight,
   CheckSquare,
   XCircle,
   Loader2,
@@ -22,6 +20,7 @@ import { cn } from "@/lib/utils";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -92,6 +91,7 @@ export default function BookingsPage() {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [activeTab, setActiveTab] = useState<"all" | ApiBookingStatus>("all");
   const [query, setQuery] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -128,7 +128,7 @@ export default function BookingsPage() {
     try {
       const res = await getBookings({
         page,
-        per_page: PAGE_SIZE,
+        per_page: pageSize,
         status: activeTab === "all" ? undefined : activeTab,
         booking_code: query.trim() || undefined,
         date: dateFilter || undefined,
@@ -142,7 +142,7 @@ export default function BookingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, activeTab, query, dateFilter, tripFilter]);
+  }, [page, pageSize, activeTab, query, dateFilter, tripFilter]);
 
   useEffect(() => {
     loadBookings();
@@ -381,9 +381,9 @@ export default function BookingsPage() {
     return [
       {
         id: "revenue",
-        label: "ចំណូល (ទំព័រនេះ)",
+        label: "ចំណូល ",
         value: `$${revenue.toLocaleString("en-US")}`,
-        note: "ពីការកក់សកម្ម",
+        note: "ប្រាក់ចំណូលដែលទទួលបាន",
         icon: DollarSign,
         tone: "accent",
         featured: true,
@@ -392,7 +392,7 @@ export default function BookingsPage() {
         id: "total",
         label: "ការកក់សរុប",
         value: total.toLocaleString("en-US"),
-        note: "កំណត់ត្រាក្នុងប្រព័ន្ធ",
+        note: "ការកក់ទាំងអស់ក្នុងប្រព័ន្ធ",
         icon: Ticket,
         tone: "blue",
       },
@@ -462,7 +462,7 @@ export default function BookingsPage() {
         <div className="min-w-0 lg:col-span-7">
           <BreakdownCard
             title="ការវិភាគស្ថានភាពការកក់"
-            subtitle="សមាមាត្រនៃការកក់ក្នុងទំព័របច្ចុប្បន្ន"
+            subtitle="ចំនួនការកក់តាមស្ថានភាព្ន"
             rows={[
               {
                 label: "បានបញ្ជាក់",
@@ -493,22 +493,22 @@ export default function BookingsPage() {
         </div>
         <div className="min-w-0 lg:col-span-5">
           <QuickLinksCard
-            title="សង្ខេប & ទំនាក់ទំនង"
+            title="សង្ខេបព័ត៌មាន"
             stats={[
               {
-                label: "ទឹកប្រាក់មធ្យមក្នុង ១ កក់",
+                label: "ចំណូលជាមធ្យមក្នុងមួយការកក់",
                 value: `$${bookings.length > 0 ? Math.round(bookings.reduce((s, b) => s + (b.total_amount || 0), 0) / bookings.length) : 0}`,
                 icon: DollarSign,
                 iconClass: "text-accent",
               },
               {
-                label: "អត្រាបញ្ជាក់ការកក់",
+                label: "ភាគរយនៃការកក់ដែលបានបញ្ជាក់",
                 value: `${bookings.length > 0 ? Math.round((bookings.filter((b) => b.booking_status === "confirmed" || b.booking_status === "completed").length / bookings.length) * 100) : 0}%`,
                 icon: CheckCircle,
                 iconClass: "text-emerald-500",
               },
               {
-                label: "រង់ចាំទូទាត់ KHQR",
+                label: "ការកក់ដែលមិនទាន់បង់ប្រាក់តាម KHQR",
                 value: `${bookings.filter((b) => b.booking_status === "pending").length} កក់`,
                 icon: QrCode,
                 iconClass: "text-blue-500",
@@ -582,29 +582,18 @@ export default function BookingsPage() {
           </>
         }
         footer={
-          <>
-            <p>
-              ទំព័រ {page} នៃ {totalPages} · សរុប {total} លទ្ធផល
-            </p>
-            <nav className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1}
-                className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-                className="rounded-lg border border-line p-1.5 transition hover:bg-surface disabled:opacity-40"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </nav>
-          </>
+          <TablePagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={total}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="លទ្ធផល"
+          />
         }
       >
         <div className="overflow-x-auto">

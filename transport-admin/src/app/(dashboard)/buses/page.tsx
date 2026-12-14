@@ -9,7 +9,6 @@ import {
   Users,
   Loader2,
   RefreshCw,
-  X,
   Pencil,
   Armchair,
   Trash2,
@@ -19,14 +18,18 @@ import { cn } from "@/lib/utils";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
-import FleetDonutCard from "@/components/dashboard/FleetDonutCard";
 import ModalShell from "@/components/ui/ModalShell";
+import SeatLayoutModal from "@/components/buses/SeatLayoutModal";
+import VehicleFormModal from "@/components/buses/VehicleFormModal";
+import VehicleStatusSelect from "@/components/buses/VehicleStatusSelect";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import { ui } from "@/components/ui/uiClasses";
 import { CalendarClock, UserRound } from "lucide-react";
 import {
   createVehicle,
+  createVehicleSeat,
   createVehicleType,
   deleteVehicleSeat,
   deleteVehicleType,
@@ -35,6 +38,7 @@ import {
   getVehicleSeats,
   getVehicleTypes,
   updateVehicle,
+  updateVehicleSeat,
   updateVehicleStatus,
   updateVehicleType,
 } from "@/services/vehicles";
@@ -68,12 +72,15 @@ export default function BusesPage() {
   const [vehicleTypes, setVehicleTypes] = useState<ApiVehicleType[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [showModal, setShowModal] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<ApiVehicle | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
   const [formError, setFormError] = useState("");
 
   const [licensePlate, setLicensePlate] = useState("");
@@ -90,6 +97,8 @@ export default function BusesPage() {
   const [seatVehicle, setSeatVehicle] = useState<ApiVehicle | null>(null);
   const [seats, setSeats] = useState<ApiVehicleSeat[]>([]);
   const [seatsLoading, setSeatsLoading] = useState(false);
+  const [savingSeat, setSavingSeat] = useState(false);
+  const [deletingSeatId, setDeletingSeatId] = useState<number | null>(null);
   const [genRows, setGenRows] = useState("10");
   const [genCols, setGenCols] = useState("4");
 
@@ -132,6 +141,11 @@ export default function BusesPage() {
         (typeMap[b.vehicle_type_id] ?? "").toLowerCase().includes(q)
     );
   }, [vehicles, typeMap, query]);
+
+  const { pagedItems: pagedVehicles, safePage, totalPages } = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   function openCreate() {
     setEditingVehicle(null);
@@ -192,6 +206,7 @@ export default function BusesPage() {
   }
 
   async function handleStatusChange(id: number, status: VehicleStatus) {
+    setUpdatingStatusId(id);
     try {
       await updateVehicleStatus(id, status);
       toast.success("បានផ្លាស់ប្តូរស្ថានភាពយានជំនិះ");
@@ -200,6 +215,8 @@ export default function BusesPage() {
       const msg = getApiErrorMessage(err);
       setError(msg);
       toast.error(msg);
+    } finally {
+      setUpdatingStatusId(null);
     }
   }
 
@@ -246,10 +263,31 @@ export default function BusesPage() {
 
   async function openSeatsModal(v: ApiVehicle) {
     setSeatVehicle(v);
+    setSeats([]);
     setFormError("");
     setSeatsLoading(true);
     try {
-      setSeats(await getVehicleSeats(v.vehicle_id));
+      const fetched = await getVehicleSeats(v.vehicle_id);
+      setSeats(fetched);
+      if (fetched.length > 0) {
+        const minRow = Math.min(...fetched.map((s) => s.seat_row));
+        const maxRow = Math.max(...fetched.map((s) => s.seat_row));
+        const minCol = Math.min(...fetched.map((s) => s.seat_column));
+        const maxCol = Math.max(...fetched.map((s) => s.seat_column));
+        const rowCount = minRow === 0 ? maxRow + 1 : maxRow;
+        const colCount = minCol === 0 ? maxCol + 1 : maxCol;
+        if (rowCount > 0) setGenRows(String(Math.min(30, rowCount)));
+        if (colCount > 0) setGenCols(String(Math.min(6, colCount)));
+      } else {
+        const suggestedCols =
+          v.vehicle_class === "vip" && v.seat_capacity <= 30 ? 3 : 4;
+        const suggestedRows = Math.min(
+          30,
+          Math.max(1, Math.ceil((v.seat_capacity || 40) / suggestedCols))
+        );
+        setGenCols(String(suggestedCols));
+        setGenRows(String(suggestedRows));
+      }
     } catch (err) {
       setFormError(getApiErrorMessage(err));
     } finally {
@@ -279,8 +317,88 @@ export default function BusesPage() {
     }
   }
 
+  async function handleCreateSeat(payload: {
+    seat_number: string;
+    seat_row: number;
+    seat_column: number;
+  }): Promise<boolean> {
+    if (!seatVehicle) return false;
+    setSavingSeat(true);
+    setFormError("");
+    try {
+      await createVehicleSeat(seatVehicle.vehicle_id, payload);
+      setSeats(await getVehicleSeats(seatVehicle.vehicle_id));
+      toast.success(`បានបន្ថែមកៅអី ${payload.seat_number}`);
+      return true;
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    } finally {
+      setSavingSeat(false);
+    }
+  }
+
+  async function handleUpdateSeat(
+    seatId: number,
+    payload: { seat_number: string; seat_row: number; seat_column: number }
+  ): Promise<boolean> {
+    if (!seatVehicle) return false;
+    setSavingSeat(true);
+    setFormError("");
+    try {
+      await updateVehicleSeat(seatVehicle.vehicle_id, seatId, payload);
+      setSeats(await getVehicleSeats(seatVehicle.vehicle_id));
+      toast.success(`បានកែប្រែកៅអី ${payload.seat_number}`);
+      return true;
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    } finally {
+      setSavingSeat(false);
+    }
+  }
+
+  async function handleBulkUpdateSeats(
+    updates: Array<{
+      seatId: number;
+      seat_number: string;
+      seat_row: number;
+      seat_column: number;
+    }>
+  ): Promise<boolean> {
+    if (!seatVehicle || updates.length === 0) return false;
+    setSavingSeat(true);
+    setFormError("");
+    try {
+      await Promise.all(
+        updates.map((u) =>
+          updateVehicleSeat(seatVehicle.vehicle_id, u.seatId, {
+            seat_number: u.seat_number,
+            seat_row: u.seat_row,
+            seat_column: u.seat_column,
+          })
+        )
+      );
+      setSeats(await getVehicleSeats(seatVehicle.vehicle_id));
+      toast.success(`បានកែប្រែកៅអី ${updates.length} ដោយជោគជ័យ`);
+      return true;
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      setFormError(msg);
+      toast.error(msg);
+      return false;
+    } finally {
+      setSavingSeat(false);
+    }
+  }
+
   async function handleDeleteSeat(seatId: number) {
     if (!seatVehicle) return;
+    setDeletingSeatId(seatId);
     try {
       await deleteVehicleSeat(seatVehicle.vehicle_id, seatId);
       toast.success("បានលុបកៅអី");
@@ -289,19 +407,30 @@ export default function BusesPage() {
       const msg = getApiErrorMessage(err);
       setFormError(msg);
       toast.error(msg);
+    } finally {
+      setDeletingSeatId(null);
     }
   }
 
-  const availableCount = vehicles.filter(
-    (v) => v.status === "available" || v.status === "on_trip"
+  const availableOnlyCount = vehicles.filter(
+    (v) => v.status === "available"
   ).length;
+  const onTripCount = vehicles.filter((v) => v.status === "on_trip").length;
   const maintenanceCount = vehicles.filter(
     (v) => v.status === "maintenance"
+  ).length;
+  const retiredCount = vehicles.filter((v) => v.status === "retired").length;
+  const vipCount = vehicles.filter((v) => v.vehicle_class === "vip").length;
+  const normalCount = vehicles.filter((v) => v.vehicle_class === "normal").length;
+  const withFacilitiesCount = vehicles.filter(
+    (v) => (v.facilities?.length ?? 0) > 0
   ).length;
   const totalCapacity = vehicles.reduce(
     (s, v) => s + (v.seat_capacity || 0),
     0
   );
+  const avgCapacity =
+    vehicles.length > 0 ? Math.round(totalCapacity / vehicles.length) : 0;
 
   const kpiItems: KpiItem[] = [
     {
@@ -314,28 +443,30 @@ export default function BusesPage() {
       featured: true,
     },
     {
-      id: "active",
-      label: "កំពុងប្រើប្រាស់ / ទំនេរ",
-      value: availableCount,
-      note: total ? `${Math.round((availableCount / total) * 100)}% នៃសរុប` : "0%",
-      icon: BusIcon,
+      id: "available",
+      label: "ទំនេររួចរាល់",
+      value: availableOnlyCount,
+      note: vehicles.length
+        ? `${Math.round((availableOnlyCount / vehicles.length) * 100)}% នៃសរុប`
+        : "0%",
+      icon: Armchair,
       tone: "emerald",
+    },
+    {
+      id: "on_trip",
+      label: "កំពុងធ្វើដំណើរ",
+      value: onTripCount,
+      note: "កំពុងប្រតិបត្តិការ",
+      icon: CalendarClock,
+      tone: "blue",
     },
     {
       id: "maintenance",
       label: "កំពុងជួសជុល",
       value: maintenanceCount,
-      note: "ត្រូវការថែទាំ",
+      note: retiredCount > 0 ? `ឈប់ប្រើ ${retiredCount} គ្រឿង` : "ត្រូវការថែទាំ",
       icon: Wrench,
       tone: "amber",
-    },
-    {
-      id: "seats",
-      label: "ចំណុះអ្នកដំណើរ",
-      value: totalCapacity.toLocaleString("en-US"),
-      note: "កៅអីសរុប",
-      icon: Users,
-      tone: "violet",
     },
   ];
 
@@ -344,7 +475,7 @@ export default function BusesPage() {
       <PageTopBar
         icon={BusIcon}
         title="គ្រប់គ្រងយានជំនិះ និងប្លង់កៅអី"
-        description="តាមដានស្ថានភាពយានជំនិះ ប្រភេទរថយន្ត ចំណុះកៅអី និងបង្កើតប្លង់កៅអីស្វ័យប្រវត្តិ។"
+        description="គ្រប់គ្រងស្ថានភាពយានយន្ត ប្រភេទយានយន្ត ចំនួនកៅអី និងបង្កើតប្លង់កៅអីដោយស្វ័យប្រវត្តិ។"
         actions={
           <>
             <button
@@ -354,7 +485,7 @@ export default function BusesPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+  បង្ហាញទិន្នន័យថ្មី
             </button>
             <button
               type="button"
@@ -380,61 +511,55 @@ export default function BusesPage() {
       <KpiGrid items={kpiItems} loading={loading && vehicles.length === 0} />
 
       <section className="grid min-w-0 gap-4 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-4">
-          <FleetDonutCard
-            available={vehicles.filter((v) => v.status === "available").length}
-            onTrip={vehicles.filter((v) => v.status === "on_trip").length}
-            maintenance={maintenanceCount}
-            totalSeats={totalCapacity}
-          />
-        </div>
-        <div className="min-w-0 lg:col-span-4">
+        <div className="min-w-0 lg:col-span-7">
           <BreakdownCard
-            title="ថ្នាក់ និងប្រភេទយានជំនិះ"
-            subtitle="សមាមាត្រ VIP និង Normal"
+            title="ថ្នាក់ និងបរិក្ខារយានជំនិះ"
+            subtitle="សមាមាត្រ VIP, Normal និងរថយន្តមានបរិក្ខារ"
             rows={[
               {
                 label: "រថយន្ត VIP",
-                count: vehicles.filter((v) => v.vehicle_class === "vip").length,
-                pct: Math.round((vehicles.filter((v) => v.vehicle_class === "vip").length / Math.max(1, vehicles.length)) * 100),
+                count: vipCount,
+                pct: Math.round((vipCount / Math.max(1, vehicles.length)) * 100),
                 barClass: "bg-accent",
               },
               {
                 label: "រថយន្ត Normal",
-                count: vehicles.filter((v) => v.vehicle_class === "normal").length,
-                pct: Math.round((vehicles.filter((v) => v.vehicle_class === "normal").length / Math.max(1, vehicles.length)) * 100),
+                count: normalCount,
+                pct: Math.round((normalCount / Math.max(1, vehicles.length)) * 100),
                 barClass: "bg-blue-500",
               },
               {
-                label: "រួចរាល់សម្រាប់ជើងដំណើរ",
-                count: availableCount,
-                pct: Math.round((availableCount / Math.max(1, vehicles.length)) * 100),
+                label: "មានបរិក្ខារបន្ថែម (AC / WiFi...)",
+                count: withFacilitiesCount,
+                pct: Math.round(
+                  (withFacilitiesCount / Math.max(1, vehicles.length)) * 100
+                ),
                 barClass: "bg-emerald-500",
               },
             ]}
           />
         </div>
-        <div className="min-w-0 lg:col-span-4">
+        <div className="min-w-0 lg:col-span-5">
           <QuickLinksCard
-            title="សង្ខេប & ប្រតិបត្តិការ"
+            title="ចំនួនកៅអី និងប្រតិបត្តិការ"
             stats={[
+              {
+                label: "ចំនួនកៅអីសរុប",
+                value: `${totalCapacity.toLocaleString("en-US")} កៅអី`,
+                icon: Users,
+                iconClass: "text-violet-500",
+              },
+              {
+                label: "កៅអីមធ្យមក្នុង ១ គ្រឿង",
+                value: `${avgCapacity} កៅអី`,
+                icon: Armchair,
+                iconClass: "text-blue-500",
+              },
               {
                 label: "ប្រភេទយានជំនិះ",
                 value: `${vehicleTypes.length} ប្រភេទ`,
                 icon: Tags,
                 iconClass: "text-accent",
-              },
-              {
-                label: "កៅអីមធ្យមក្នុង ១ គ្រឿង",
-                value: `${vehicles.length > 0 ? Math.round(totalCapacity / vehicles.length) : 0} កៅអី`,
-                icon: Armchair,
-                iconClass: "text-blue-500",
-              },
-              {
-                label: "កំពុងជួសជុល",
-                value: `${maintenanceCount} គ្រឿង`,
-                icon: Wrench,
-                iconClass: "text-amber-500",
               },
             ]}
             links={[
@@ -453,7 +578,10 @@ export default function BusesPage() {
               <input
                 type="search"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="ស្វែងរកលេខប្លាក, ប្រភេទ..."
                 className={ui.searchInput}
               />
@@ -462,6 +590,20 @@ export default function BusesPage() {
               សរុប <span className="font-semibold text-ink">{filtered.length}</span> យានជំនិះ
             </p>
           </>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="យានជំនិះ"
+          />
         }
       >
         <div className="overflow-x-auto">
@@ -493,7 +635,7 @@ export default function BusesPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((bus) => (
+                pagedVehicles.map((bus) => (
                   <tr key={bus.vehicle_id} className={ui.tr}>
                     <td className={ui.td}>
                       <p className="font-bold text-ink">{bus.license_plate}</p>
@@ -549,21 +691,13 @@ export default function BusesPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
-                        <select
+                        <VehicleStatusSelect
                           value={bus.status}
-                          onChange={(e) =>
-                            handleStatusChange(
-                              bus.vehicle_id,
-                              e.target.value as VehicleStatus
-                            )
+                          loading={updatingStatusId === bus.vehicle_id}
+                          onChange={(status) =>
+                            handleStatusChange(bus.vehicle_id, status)
                           }
-                          className="rounded-lg border border-line bg-white px-2 py-1 text-xs text-ink"
-                        >
-                          <option value="available">ទំនេរ</option>
-                          <option value="on_trip">ធ្វើដំណើរ</option>
-                          <option value="maintenance">ជួសជុល</option>
-                          <option value="retired">ឈប់ប្រើ</option>
-                        </select>
+                        />
                       </div>
                     </td>
                   </tr>
@@ -575,91 +709,26 @@ export default function BusesPage() {
       </DataCard>
 
       {/* Create / Edit Vehicle Modal */}
-      <ModalShell
+      <VehicleFormModal
+        key={editingVehicle?.vehicle_id ?? (showModal ? "create" : "closed")}
         open={showModal}
-        onClose={() => setShowModal(false)}
-        title={editingVehicle ? "កែប្រែយានជំនិះ" : "បន្ថែមយានជំនិះ"}
+        editingVehicle={editingVehicle}
+        vehicleTypes={vehicleTypes}
+        licensePlate={licensePlate}
+        vehicleTypeId={vehicleTypeId}
+        vehicleClass={vehicleClass}
+        seatCapacity={seatCapacity}
+        facilitiesText={facilitiesText}
+        submitting={submitting}
         error={formError}
-      >
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className={ui.label}>លេខប្លាក</label>
-            <input
-              required
-              value={licensePlate}
-              onChange={(e) => setLicensePlate(e.target.value)}
-              placeholder="2A-1234"
-              className={ui.input}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={ui.label}>ប្រភេទ</label>
-              <select
-                value={vehicleTypeId}
-                onChange={(e) => setVehicleTypeId(e.target.value)}
-                className={ui.input}
-              >
-                {vehicleTypes.length === 0 ? (
-                  <option value="1">Standard Bus</option>
-                ) : (
-                  vehicleTypes.map((vt) => (
-                    <option key={vt.vehicle_type_id} value={vt.vehicle_type_id}>
-                      {vt.type_name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-            <div>
-              <label className={ui.label}>ថ្នាក់</label>
-              <select
-                value={vehicleClass}
-                onChange={(e) =>
-                  setVehicleClass(e.target.value as VehicleClass)
-                }
-                className={ui.input}
-              >
-                <option value="normal">Normal</option>
-                <option value="vip">VIP</option>
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className={ui.label}>ចំណុះកៅអី</label>
-            <input
-              type="number"
-              required
-              min={1}
-              value={seatCapacity}
-              onChange={(e) => setSeatCapacity(e.target.value)}
-              className={ui.input}
-            />
-          </div>
-          <div>
-            <label className={ui.label}>បរិក្ខារ (កាត់ដោយក្បៀស)</label>
-            <input
-              value={facilitiesText}
-              onChange={(e) => setFacilitiesText(e.target.value)}
-              placeholder="AC, WiFi, USB"
-              className={ui.input}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowModal(false)}
-              className={ui.secondaryBtn}
-            >
-              បោះបង់
-            </button>
-            <button type="submit" disabled={submitting} className={ui.primaryBtn}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              រក្សាទុក
-            </button>
-          </div>
-        </form>
-      </ModalShell>
+        onLicensePlateChange={setLicensePlate}
+        onVehicleTypeIdChange={setVehicleTypeId}
+        onVehicleClassChange={setVehicleClass}
+        onSeatCapacityChange={setSeatCapacity}
+        onFacilitiesTextChange={setFacilitiesText}
+        onSubmit={handleSubmit}
+        onClose={() => setShowModal(false)}
+      />
 
       {/* Vehicle Types Modal */}
       <ModalShell
@@ -751,82 +820,29 @@ export default function BusesPage() {
       </ModalShell>
 
       {/* Seat Layout Modal */}
-      <ModalShell
-        open={Boolean(seatVehicle)}
-        onClose={() => setSeatVehicle(null)}
-        title={seatVehicle ? `ប្លង់កៅអី · ${seatVehicle.license_plate}` : ""}
-        subtitle="បង្កើតប្លង់កៅអីស្វ័យប្រវត្តិ ឬលុបកៅអី"
+      <SeatLayoutModal
+        key={seatVehicle?.vehicle_id ?? "closed"}
+        vehicle={seatVehicle}
+        vehicleTypeName={
+          seatVehicle ? typeMap[seatVehicle.vehicle_type_id] : undefined
+        }
+        seats={seats}
+        loading={seatsLoading}
+        submitting={submitting}
+        savingSeat={savingSeat}
+        deletingSeatId={deletingSeatId}
         error={formError}
-        maxWidth="lg"
-      >
-        <form
-          onSubmit={handleGenerateSeats}
-          className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-line bg-surface p-3.5"
-        >
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-muted">
-              ជួរដេក (Rows)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={30}
-              required
-              value={genRows}
-              onChange={(e) => setGenRows(e.target.value)}
-              className="w-24 rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-ink"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-muted">
-              ជួរឈរ (Columns)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={6}
-              required
-              value={genCols}
-              onChange={(e) => setGenCols(e.target.value)}
-              className="w-24 rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-ink"
-            />
-          </div>
-          <button type="submit" disabled={submitting} className={ui.primaryBtn}>
-            {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            បង្កើតកៅអី ({Number(genRows) * Number(genCols)})
-          </button>
-        </form>
-
-        {seatsLoading ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            កំពុងទាញយកកៅអី...
-          </div>
-        ) : seats.length === 0 ? (
-          <p className="py-8 text-center text-xs text-muted">
-            មិនទាន់មានកៅអីទេ — សូមបង្កើតប្លង់កៅអីខាងលើ
-          </p>
-        ) : (
-          <div className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto p-1">
-            {seats.map((s) => (
-              <div
-                key={s.seat_id}
-                className="flex items-center justify-between rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink"
-              >
-                <span>{s.seat_number}</span>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteSeat(s.seat_id)}
-                  className="text-muted hover:text-red-600"
-                  title="លុប"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </ModalShell>
+        rowsInput={genRows}
+        colsInput={genCols}
+        onRowsChange={setGenRows}
+        onColsChange={setGenCols}
+        onGenerate={handleGenerateSeats}
+        onCreateSeat={handleCreateSeat}
+        onUpdateSeat={handleUpdateSeat}
+        onBulkUpdateSeats={handleBulkUpdateSeats}
+        onDeleteSeat={handleDeleteSeat}
+        onClose={() => setSeatVehicle(null)}
+      />
     </div>
   );
 }

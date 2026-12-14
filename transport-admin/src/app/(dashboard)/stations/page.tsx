@@ -15,6 +15,7 @@ import {
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
 import ErrorBanner from "@/components/ui/ErrorBanner";
@@ -33,6 +34,7 @@ import {
   buildLocationMap,
   formatLocationName,
   formatRouteLabel,
+  toKhmerDigits,
 } from "@/lib/format";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { ApiLocation, ApiRoute, ApiStation } from "@/types/api";
@@ -53,6 +55,8 @@ export default function StationsPage() {
   const [editing, setEditing] = useState<ApiStation | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const [locationId, setLocationId] = useState("");
   const [stopName, setStopName] = useState("");
@@ -101,6 +105,11 @@ export default function StationsPage() {
         formatLocationName(locMap[s.location_id]).toLowerCase().includes(q)
     );
   }, [stations, locMap, query]);
+
+  const { pagedItems: pagedStations, safePage, totalPages } = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   function openCreate() {
     setEditing(null);
@@ -153,10 +162,10 @@ export default function StationsPage() {
       };
       if (editing) {
         await updateStation(editing.station_id, payload);
-        toast.success("កែប្រែស្ថានីយ៍ដោយជោគជ័យ");
+        toast.success("កែប្រែចំណតដោយជោគជ័យ");
       } else {
         await createStation(payload);
-        toast.success("បន្ថែមស្ថានីយ៍ថ្មីដោយជោគជ័យ");
+        toast.success("បន្ថែមចំណតថ្មីដោយជោគជ័យ");
       }
       setShowModal(false);
       await loadData();
@@ -170,10 +179,10 @@ export default function StationsPage() {
   }
 
   async function handleDelete(st: ApiStation) {
-    if (!window.confirm(`លុបស្ថានីយ៍ "${st.stop_name}"?`)) return;
+    if (!window.confirm(`លុបចំណត "${st.stop_name}"?`)) return;
     try {
       await deleteStation(st.station_id);
-      toast.success("បានលុបស្ថានីយ៍ដោយជោគជ័យ");
+      toast.success("បានលុបចំណតដោយជោគជ័យ");
       await loadData();
     } catch (err) {
       const msg = getApiErrorMessage(err);
@@ -187,18 +196,18 @@ export default function StationsPage() {
   const kpiItems: KpiItem[] = [
     {
       id: "total",
-      label: "ស្ថានីយ៍សរុប",
+      label: "ចំណតសរុប",
       value: stations.length,
-      note: "ក្នុងប្រព័ន្ធ",
+      note: "នៅក្នុងប្រព័ន្ធ",
       icon: Building2,
       tone: "accent",
       featured: true,
     },
     {
       id: "linked",
-      label: "បានភ្ជាប់ផ្លូវ",
+      label: "ចំណតដែលបានភ្ជាប់ផ្លូវ",
       value: linkedCount,
-      note: "ស្ថានីយ៍សកម្ម",
+      note: "ចំណតដែលកំពុងប្រើប្រាស់",
       icon: RouteIcon,
       tone: "emerald",
     },
@@ -212,7 +221,7 @@ export default function StationsPage() {
     },
     {
       id: "filtered",
-      label: "កំពុងបង្ហាញ",
+      label: "ចំនួនលទ្ធផលដែលបង្ហាញ",
       value: filtered.length,
       note: "លទ្ធផលស្វែងរក",
       icon: Search,
@@ -224,8 +233,8 @@ export default function StationsPage() {
     <div className={ui.page}>
       <PageTopBar
         icon={Building2}
-        title="គ្រប់គ្រងស្ថានីយ៍ឡើង-ចុះ"
-        description="គ្រប់គ្រងស្ថានីយ៍ឈប់តាមទីតាំង ភ្ជាប់ទៅផ្លូវធ្វើដំណើរ និងកំណត់លំដាប់ឈប់។"
+        title="គ្រប់គ្រងចំណតឡើង-ចុះ"
+        description="គ្រប់គ្រងចំណតតាមទីតាំង ភ្ជាប់ចំណតទៅនឹងផ្លូវធ្វើដំណើរ និងកំណត់លំដាប់នៃការឈប់។"
         actions={
           <>
             <button
@@ -235,11 +244,11 @@ export default function StationsPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-              ផ្ទុកឡើងវិញ
+              ធ្វើបច្ចុប្បន្នភាព
             </button>
             <button type="button" onClick={openCreate} className={ui.primaryBtn}>
               <Plus className="h-4 w-4" />
-              បន្ថែមស្ថានីយ៍
+              បន្ថែមចំណត
             </button>
           </>
         }
@@ -252,23 +261,23 @@ export default function StationsPage() {
       <section className="grid min-w-0 gap-4 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
           <BreakdownCard
-            title="ការភ្ជាប់ស្ថានីយ៍ទៅផ្លូវធ្វើដំណើរ"
-            subtitle="ស្ថានភាពភ្ជាប់ស្ថានីយ៍ និងអាសយដ្ឋាន"
+            title="ស្ថិតិនៃការភ្ជាប់ចំណតទៅផ្លូវធ្វើដំណើរ"
+            subtitle="ស្ថានភាពនៃការភ្ជាប់ចំណត និងអាសយដ្ឋាន"
             rows={[
               {
-                label: "បានភ្ជាប់ផ្លូវ (Linked to Route)",
+                label: "បានភ្ជាប់ទៅផ្លូវ",
                 count: linkedCount,
                 pct: Math.round((linkedCount / Math.max(1, stations.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "មិនទាន់ភ្ជាប់ផ្លូវ",
+                label: "មិនទាន់ភ្ជាប់ទៅផ្លូវ",
                 count: stations.length - linkedCount,
                 pct: Math.round(((stations.length - linkedCount) / Math.max(1, stations.length)) * 100),
                 barClass: "bg-amber-500",
               },
               {
-                label: "មានអាសយដ្ឋានលម្អិត",
+                label: "មានអាសយដ្ឋានច្បាស់លាស់",
                 count: stations.filter((s) => Boolean(s.address)).length,
                 pct: Math.round((stations.filter((s) => Boolean(s.address)).length / Math.max(1, stations.length)) * 100),
                 barClass: "bg-blue-500",
@@ -278,10 +287,10 @@ export default function StationsPage() {
         </div>
         <div className="min-w-0 lg:col-span-5">
           <QuickLinksCard
-            title="តំណភ្ជាប់ពាក់ព័ន្ធ"
+            title="ទិន្នន័យពាក់ព័ន្ធ"
             stats={[
               {
-                label: "ទីតាំងខេត្ត-ក្រុង",
+                label: "ទីតាំងសរុប",
                 value: `${locations.length} ទីតាំង`,
                 icon: MapPin,
                 iconClass: "text-blue-500",
@@ -294,9 +303,9 @@ export default function StationsPage() {
               },
             ]}
             links={[
-              { label: "ទីតាំង", href: "/locations", icon: MapPin },
-              { label: "ផ្លូវដំណើរ", href: "/routes", icon: RouteIcon, primary: true },
-              { label: "ជើងដំណើរ", href: "/trips", icon: CalendarClock },
+              { label: "គ្រប់គ្រងទីតាំង", href: "/locations", icon: MapPin },
+              { label: "ផ្លូវធ្វើដំណើរ", href: "/routes", icon: RouteIcon, primary: true },
+              { label: "ជើងធ្វើដំណើរ", href: "/trips", icon: CalendarClock },
               { label: "ផ្ទាំងគ្រប់គ្រង", href: "/dashboard", icon: Building2 },
             ]}
           />
@@ -312,17 +321,23 @@ export default function StationsPage() {
                 <input
                   type="search"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="ស្វែងរកឈ្មោះស្ថានីយ៍ ឬអាសយដ្ឋាន..."
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="ស្វែងរកឈ្មោះចំណត ឬអាសយដ្ឋាន..."
                   className={ui.searchInput}
                 />
               </div>
               <select
                 value={locationFilter}
-                onChange={(e) => setLocationFilter(e.target.value)}
+                onChange={(e) => {
+                  setLocationFilter(e.target.value);
+                  setPage(1);
+                }}
                 className={ui.select}
               >
-                <option value="">ទីតាំង: ទាំងអស់</option>
+                <option value="">ជ្រើសរើសទីតាំង៖ ទាំងអស់</option>
                 {locations.map((loc) => (
                   <option key={loc.location_id} value={loc.location_id}>
                     {formatLocationName(loc)}
@@ -331,10 +346,13 @@ export default function StationsPage() {
               </select>
               <select
                 value={routeFilter}
-                onChange={(e) => setRouteFilter(e.target.value)}
+                onChange={(e) => {
+                  setRouteFilter(e.target.value);
+                  setPage(1);
+                }}
                 className={ui.select}
               >
-                <option value="">ផ្លូវ: ទាំងអស់</option>
+                <option value="">ជ្រើសរើសផ្លូវ៖ ទាំងអស់</option>
                 {routes.map((r) => (
                   <option key={r.route_id} value={r.route_id}>
                     {formatRouteLabel(r, locMap)}
@@ -343,19 +361,39 @@ export default function StationsPage() {
               </select>
             </div>
             <p className="text-xs text-muted">
-              សរុប <span className="font-semibold text-ink">{filtered.length}</span> ស្ថានីយ៍
+              ចំណតសរុប{" "}
+              <span className="font-semibold text-ink">
+                {toKhmerDigits(filtered.length)}
+              </span>
             </p>
           </>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel=""
+            khmerNumerals
+            totalConnectorLabel="ក្នុងចំណោមចំណតសរុប"
+            perPageLabel="ក្នុងមួយទំព័រ"
+          />
         }
       >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left text-sm">
             <thead className="border-b border-line bg-surface/60">
               <tr>
-                <th className={ui.th}>លេខកូដ</th>
-                <th className={ui.th}>ឈ្មោះស្ថានីយ៍</th>
-                <th className={ui.th}>ទីតាំង</th>
-                <th className={ui.th}>ផ្លូវ / លំដាប់</th>
+                <th className={ui.th}>លេខសម្គាល់</th>
+                <th className={ui.th}>ឈ្មោះចំណត</th>
+                <th className={ui.th}>ខេត្ត-ក្រុង</th>
+                <th className={ui.th}>ផ្លូវធ្វើដំណើរ / លំដាប់ឈប់</th>
                 <th className={ui.th}>អាសយដ្ឋាន</th>
                 <th className={ui.th}>សកម្មភាព</th>
               </tr>
@@ -373,11 +411,11 @@ export default function StationsPage() {
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-xs text-muted">
-                    មិនទាន់មានស្ថានីយ៍ទេ
+                    មិនទាន់មានចំណតទេ
                   </td>
                 </tr>
               ) : (
-                filtered.map((st) => (
+                pagedStations.map((st) => (
                   <tr key={st.station_id} className={ui.tr}>
                     <td className={`${ui.td} font-mono text-xs font-semibold text-muted`}>
                       ST-{st.station_id}
@@ -398,12 +436,16 @@ export default function StationsPage() {
                             {formatRouteLabel(routeMap[st.route_id], locMap)}
                           </p>
                           <p className="text-[11px] text-muted">
-                            លំដាប់ #{st.stop_order ?? "—"} · +
-                            {st.arrival_offset_minutes ?? 0} នាទី
+                            លំដាប់ទី{" "}
+                            {st.stop_order != null
+                              ? toKhmerDigits(st.stop_order)
+                              : "—"}{" "}
+                            · បន្ថែម{" "}
+                            {toKhmerDigits(st.arrival_offset_minutes ?? 0)} នាទី
                           </p>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted">មិនទាន់ភ្ជាប់ផ្លូវ</span>
+                        <span className="text-xs text-muted">មិនទាន់ភ្ជាប់ទៅផ្លូវ</span>
                       )}
                     </td>
                     <td className={`${ui.td} text-xs text-muted`}>
@@ -440,12 +482,12 @@ export default function StationsPage() {
       <ModalShell
         open={showModal}
         onClose={() => setShowModal(false)}
-        title={editing ? "កែប្រែស្ថានីយ៍" : "បន្ថែមស្ថានីយ៍ថ្មី"}
+        title={editing ? "កែប្រែចំណត" : "បន្ថែមចំណតថ្មី"}
         error={formError}
       >
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className={ui.label}>ទីតាំង (Location) *</label>
+            <label className={ui.label}>ខេត្ត-ក្រុង *</label>
             <select
               required
               value={locationId}
@@ -461,12 +503,12 @@ export default function StationsPage() {
             </select>
           </div>
           <div>
-            <label className={ui.label}>ឈ្មោះស្ថានីយ៍ *</label>
+            <label className={ui.label}>ឈ្មោះចំណត *</label>
             <input
               required
               value={stopName}
               onChange={(e) => setStopName(e.target.value)}
-              placeholder="ស្ថានីយ៍អូរឫស្សី"
+              placeholder="ចំណតអូរឫស្សី"
               className={ui.input}
             />
           </div>
@@ -480,13 +522,13 @@ export default function StationsPage() {
             />
           </div>
           <div>
-            <label className={ui.label}>ផ្លូវ (ស្រេចចិត្ត)</label>
+            <label className={ui.label}>ផ្លូវធ្វើដំណើរ (ស្រេចចិត្ត)</label>
             <select
               value={routeId}
               onChange={(e) => setRouteId(e.target.value)}
               className={ui.input}
             >
-              <option value="">មិនភ្ជាប់ផ្លូវ</option>
+              <option value="">មិនទាន់ភ្ជាប់ទៅផ្លូវ</option>
               {routes.map((r) => (
                 <option key={r.route_id} value={r.route_id}>
                   {formatRouteLabel(r, locMap)}
@@ -497,7 +539,7 @@ export default function StationsPage() {
           {routeId && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className={ui.label}>លំដាប់ (Stop order) *</label>
+                <label className={ui.label}>លំដាប់ឈប់ *</label>
                 <input
                   type="number"
                   min={1}

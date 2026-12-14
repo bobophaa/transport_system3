@@ -1,3 +1,4 @@
+import axios from "axios";
 import { api } from "./api";
 import { ENDPOINTS } from "./endpoints";
 import type { ApiMeta, ApiResponse, ApiVehicle, ApiVehicleSeat, ApiVehicleType, VehicleStatus } from "@/types/api";
@@ -77,6 +78,43 @@ export async function generateVehicleSeats(vehicleId: number, rows: number, colu
     columns,
   });
   return res.data.data ?? [];
+}
+
+export async function createVehicleSeat(
+  vehicleId: number,
+  payload: { seat_number: string; seat_row: number; seat_column: number }
+): Promise<ApiVehicleSeat> {
+  const res = await api.post<ApiResponse<ApiVehicleSeat>>(
+    `${ENDPOINTS.vehicles}/${vehicleId}/seats`,
+    payload
+  );
+  return res.data.data;
+}
+
+export async function updateVehicleSeat(
+  vehicleId: number,
+  seatId: number,
+  payload: { seat_number: string; seat_row: number; seat_column: number }
+): Promise<ApiVehicleSeat> {
+  try {
+    const res = await api.put<ApiResponse<ApiVehicleSeat>>(
+      `${ENDPOINTS.vehicles}/${vehicleId}/seats/${seatId}`,
+      payload
+    );
+    return res.data.data;
+  } catch (err) {
+    if (
+      axios.isAxiosError(err) &&
+      (err.response?.status === 404 || err.response?.status === 405)
+    ) {
+      const res = await api.patch<ApiResponse<ApiVehicleSeat>>(
+        `${ENDPOINTS.vehicles}/${vehicleId}/seats/${seatId}`,
+        payload
+      );
+      return res.data.data;
+    }
+    throw err;
+  }
 }
 
 export async function deleteVehicleSeat(vehicleId: number, seatId: number): Promise<void> {

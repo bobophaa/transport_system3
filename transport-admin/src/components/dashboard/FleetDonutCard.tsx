@@ -19,14 +19,14 @@ export default function FleetDonutCard({
 
   const segments = [
     { label: "ទំនេរ", value: available, color: "#10b981" },
-    { label: "កំពុងធ្វើដំណើរ", value: onTrip, color: "#e8590c" },
+    { label: "កំពុងដឹកអ្នកដំណើរ", value: onTrip, color: "#e8590c" },
     { label: "កំពុងជួសជុល", value: maintenance, color: "#f59e0b" },
   ];
 
   let offset = 0;
 
   return (
-    <DataCard title="ស្ថានភាពរថយន្ត" bodyClassName="flex h-full flex-col justify-between p-5">
+    <DataCard title="	ស្ថានភាពយានយន្ត" bodyClassName="flex h-full flex-col justify-between p-5">
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-around">
         {/* Donut ring */}
         <div className="relative flex h-32 w-32 shrink-0 items-center justify-center">
@@ -65,7 +65,7 @@ export default function FleetDonutCard({
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
             <span className="text-xl font-bold text-ink tabular-nums">{total}</span>
-            <span className="text-[10px] text-muted">យានជំនិះ</span>
+            <span className="text-[10px] text-muted">យានយន្តសរុប</span>
           </div>
         </div>
 
@@ -92,13 +92,13 @@ export default function FleetDonutCard({
       {/* Bottom 2-column strip matching screenshot */}
       <div className="mt-5 grid grid-cols-2 divide-x divide-line rounded-xl border border-line bg-surface/50 py-2.5 text-center">
         <div>
-          <span className="text-[11px] text-muted">សកម្មសរុប</span>
+          <span className="text-[11px] text-muted">	យានយន្តដែលមាន</span>
           <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
             {available + onTrip} គ្រឿង
           </p>
         </div>
         <div>
-          <span className="text-[11px] text-muted">ចំណុះកៅអី</span>
+          <span className="text-[11px] text-muted">	ចំនួនកៅអីសរុប</span>
           <p className="mt-0.5 text-sm font-bold text-accent tabular-nums">
             {totalSeats.toLocaleString("en-US")}
           </p>

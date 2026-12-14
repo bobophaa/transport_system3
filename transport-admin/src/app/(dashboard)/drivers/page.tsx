@@ -10,7 +10,6 @@ import {
   Loader2,
   RefreshCw,
   Pencil,
-  KeyRound,
   History,
   UserCheck,
 } from "lucide-react";
@@ -18,8 +17,14 @@ import { cn } from "@/lib/utils";
 import PageTopBar from "@/components/ui/PageTopBar";
 import KpiGrid, { type KpiItem } from "@/components/ui/KpiGrid";
 import DataCard from "@/components/ui/DataCard";
+import TablePagination, { paginateItems } from "@/components/ui/TablePagination";
 import { BreakdownCard, QuickLinksCard } from "@/components/ui/PageInsights";
 import ModalShell from "@/components/ui/ModalShell";
+import StatusDropdown, {
+  type StatusOption,
+  type StatusTriggerStyle,
+} from "@/components/ui/StatusDropdown";
+import StaffFormModal from "@/components/drivers/StaffFormModal";
 import ErrorBanner from "@/components/ui/ErrorBanner";
 import { ui } from "@/components/ui/uiClasses";
 import { Bus, CalendarClock } from "lucide-react";
@@ -28,12 +33,11 @@ import {
   getDriverById,
   getDrivers,
   getStaff,
-  resetStaffPassword,
   updateStaff,
   updateStaffStatus,
 } from "@/services/drivers";
 import { getApiErrorMessage } from "@/services/api";
-import { formatDateTime, getInitials } from "@/lib/format";
+import { formatDateTime, getInitials, toKhmerDigits } from "@/lib/format";
 import { useToast } from "@/components/ui/ToastProvider";
 import type { AccountStatus, ApiStaffView, ApiTrip } from "@/types/api";
 
@@ -47,6 +51,48 @@ const STATUS_CLASS: Record<AccountStatus, string> = {
   active: "bg-emerald-50 text-emerald-700",
   inactive: "bg-slate-100 text-muted",
   suspended: "bg-red-50 text-red-600",
+};
+
+const STAFF_STATUS_OPTIONS: Array<StatusOption<AccountStatus>> = [
+  {
+    value: "active",
+    label: "សកម្ម",
+    hint: "កំពុងបំពេញការងារធម្មតា",
+    dotClass: "bg-emerald-500",
+  },
+  {
+    value: "inactive",
+    label: "អសកម្ម",
+    hint: "មិនទាន់បំពេញការងារ",
+    dotClass: "bg-slate-400",
+  },
+  {
+    value: "suspended",
+    label: "ត្រូវបានផ្អាក",
+    hint: "ផ្អាកដំណើរការគណនីបណ្ដោះអាសន្ន",
+    dotClass: "bg-red-500",
+  },
+];
+
+const STAFF_TRIGGER_META: Record<AccountStatus, StatusTriggerStyle> = {
+  active: {
+    label: "សកម្ម",
+    dotClass: "bg-emerald-500",
+    pillClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 hover:border-emerald-300",
+  },
+  inactive: {
+    label: "អសកម្ម",
+    dotClass: "bg-slate-400",
+    pillClass:
+      "border-line bg-surface text-muted hover:border-slate-300",
+  },
+  suspended: {
+    label: "ត្រូវបានផ្អាក",
+    dotClass: "bg-red-500",
+    pillClass:
+      "border-red-200 bg-red-50 text-red-600 hover:border-red-300",
+  },
 };
 
 function StarRating({ rating }: { rating: number }) {
@@ -76,12 +122,15 @@ export default function DriversPage() {
   const [drivers, setDrivers] = useState<ApiStaffView[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const [showModal, setShowModal] = useState(false);
   const [editingStaff, setEditingStaff] = useState<ApiStaffView | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<number | null>(null);
   const [formError, setFormError] = useState("");
 
   const [firstName, setFirstName] = useState("");
@@ -132,6 +181,11 @@ export default function DriversPage() {
       );
     });
   }, [drivers, query]);
+
+  const { pagedItems: pagedDrivers, safePage, totalPages } = useMemo(
+    () => paginateItems(filtered, page, pageSize),
+    [filtered, page, pageSize]
+  );
 
   function openCreate() {
     setEditingStaff(null);
@@ -210,6 +264,7 @@ export default function DriversPage() {
   }
 
   async function handleStatusChange(id: number, status: AccountStatus) {
+    setUpdatingStatusId(id);
     try {
       await updateStaffStatus(id, status);
       toast.success("បានផ្លាស់ប្តូរស្ថានភាពបុគ្គលិក");
@@ -218,23 +273,8 @@ export default function DriversPage() {
       const msg = getApiErrorMessage(err);
       setError(msg);
       toast.error(msg);
-    }
-  }
-
-  async function handleResetPassword(d: ApiStaffView) {
-    const newPw = window.prompt(
-      `បញ្ចូលលេខសម្ងាត់ថ្មីសម្រាប់ ${d.first_name} ${d.last_name}:`
-    );
-    if (!newPw) return;
-    try {
-      await resetStaffPassword(d.staff_id, newPw);
-      toast.success(
-        `បានផ្លាស់ប្តូរលេខសម្ងាត់សម្រាប់ ${d.first_name} ${d.last_name}`
-      );
-    } catch (err) {
-      const msg = getApiErrorMessage(err);
-      setError(msg);
-      toast.error(msg);
+    } finally {
+      setUpdatingStatusId(null);
     }
   }
 
@@ -267,32 +307,34 @@ export default function DriversPage() {
       id: "total",
       label: "បុគ្គលិកសរុប",
       value: total,
-      note: viewMode === "drivers" ? "អ្នកបើកបរ" : "បុគ្គលិកទាំងអស់",
+      note: viewMode === "drivers" ? "ចំនួនអ្នកបើកបរ" : "បុគ្គលិកទាំងអស់",
       icon: UserRound,
       tone: "accent",
       featured: true,
     },
     {
       id: "active",
-      label: "កំពុងធ្វើការ",
+      label: "កំពុងបំពេញការងារ",
       value: activeCount,
-      note: total ? `${Math.round((activeCount / total) * 100)}% នៃសរុប` : "0%",
+      note: total
+        ? `${toKhmerDigits(Math.round((activeCount / total) * 100))}% នៃបុគ្គលិកសរុប`
+        : "០%",
       icon: UserCheck,
       tone: "emerald",
     },
     {
       id: "inactive",
-      label: "អសកម្ម / ផ្អាក",
+      label: "ត្រូវបានផ្អាក",
       value: inactiveCount,
-      note: "មិនទាន់ធ្វើការ",
+      note: "មិនទាន់បំពេញការងារ",
       icon: Coffee,
       tone: "amber",
     },
     {
       id: "rating",
-      label: "ការវាយតម្លៃមធ្យម",
+      label: "ពិន្ទុវាយតម្លៃជាមធ្យម",
       value: avgRating,
-      note: "ពិន្ទុពី 5",
+      note: "ពិន្ទុក្នុងចំណោម ៥",
       icon: Star,
       tone: "blue",
     },
@@ -303,7 +345,7 @@ export default function DriversPage() {
       <PageTopBar
         icon={UserRound}
         title="គ្រប់គ្រងអ្នកបើកបរ និងបុគ្គលិក"
-        description="បង្កើតគណនីបុគ្គលិក កែប្រែប័ណ្ណបើកបរ តាមដានប្រវត្តិជើងដំណើរ និងកំណត់លេខសម្ងាត់ថ្មី។"
+        description="បង្កើត និងគ្រប់គ្រងគណនីបុគ្គលិក កែសម្រួលព័ត៌មានប័ណ្ណបើកបរ និងពិនិត្យប្រវត្តិការធ្វើដំណើរ។"
         actions={
           <>
             <button
@@ -313,7 +355,7 @@ export default function DriversPage() {
               className={ui.secondaryBtn}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-         បង្ហាញទិន្នន័យថ្មី
+            បង្ហាញទិន្នន័យថ្មី
             </button>
             <button type="button" onClick={openCreate} className={ui.primaryBtn}>
               <Plus className="h-4 w-4" />
@@ -330,17 +372,17 @@ export default function DriversPage() {
       <section className="grid min-w-0 gap-4 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
           <BreakdownCard
-            title="ស្ថានភាពបុគ្គលិក និងតួនាទី"
-            subtitle="សមាមាត្រគណនីបើកបរ និងបុគ្គលិក"
+            title="ស្ថិតិបុគ្គលិកតាមស្ថានភាព"
+            subtitle="ចំនួនបុគ្គលិកតាមស្ថានភាព"
             rows={[
               {
-                label: "កំពុងធ្វើការ",
+                label: "កំពុងបំពេញការងារ",
                 count: activeCount,
                 pct: Math.round((activeCount / Math.max(1, drivers.length)) * 100),
                 barClass: "bg-emerald-500",
               },
               {
-                label: "អសកម្ម ",
+                label: "អសកម្ម",
                 count: drivers.filter((d) => d.status === "inactive").length,
                 pct: Math.round((drivers.filter((d) => d.status === "inactive").length / Math.max(1, drivers.length)) * 100),
                 barClass: "bg-slate-400",
@@ -356,29 +398,29 @@ export default function DriversPage() {
         </div>
         <div className="min-w-0 lg:col-span-5">
           <QuickLinksCard
-            title="សង្ខេប & តំណភ្ជាប់"
+            title="ព័ត៌មានសង្ខេប"
             stats={[
               {
-                label: "អ្នកបើកបរ (DRIVER)",
+                label: "ចំនួនអ្នកបើកបរ",
                 value: `${drivers.filter((d) => (d.role || "").toUpperCase() === "DRIVER").length} នាក់`,
                 icon: UserRound,
                 iconClass: "text-accent",
               },
               {
-                label: "ការវាយតម្លៃមធ្យម",
+                label: "ពិន្ទុវាយតម្លៃជាមធ្យម",
                 value: `${avgRating} / 5.0`,
                 icon: Star,
                 iconClass: "text-amber-500",
               },
               {
-                label: "មានប័ណ្ណបើកបរ",
+                label: "អ្នកមានប័ណ្ណបើកបរ",
                 value: `${drivers.filter((d) => Boolean(d.license_number)).length} នាក់`,
                 icon: UserCheck,
                 iconClass: "text-emerald-500",
               },
             ]}
             links={[
-              { label: "យានជំនិះ", href: "/buses", icon: Bus },
+              { label: "គ្រប់គ្រងយានយន្ត", href: "/buses", icon: Bus },
               { label: "ជើងដំណើរ", href: "/trips", icon: CalendarClock, primary: true },
             ]}
           />
@@ -392,19 +434,26 @@ export default function DriversPage() {
               <div className={ui.pillGroup}>
                 <button
                   type="button"
-                  onClick={() => setViewMode("drivers")}
+                  onClick={() => {
+                    setViewMode("drivers");
+                    setPage(1);
+                  }}
                   className={
                     viewMode === "drivers" ? ui.pillActive : ui.pillIdle
                   }
                 >
-                  អ្នកបើកបរ (Drivers)
+                  អ្នកបើកបរ 
+                  
                 </button>
                 <button
                   type="button"
-                  onClick={() => setViewMode("staff")}
+                  onClick={() => {
+                    setViewMode("staff");
+                    setPage(1);
+                  }}
                   className={viewMode === "staff" ? ui.pillActive : ui.pillIdle}
                 >
-                  បុគ្គលិកទាំងអស់ (Staff)
+                  បុគ្គលិកទាំងអស់ 
                 </button>
               </div>
               <div className="relative min-w-56">
@@ -412,7 +461,10 @@ export default function DriversPage() {
                 <input
                   type="search"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
                   placeholder="ស្វែងរកឈ្មោះ, លេខទូរស័ព្ទ, ឬប័ណ្ណ..."
                   className={ui.searchInput}
                 />
@@ -422,6 +474,20 @@ export default function DriversPage() {
               សរុប <span className="font-semibold text-ink">{filtered.length}</span> បុគ្គលិក
             </p>
           </>
+        }
+        footer={
+          <TablePagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            itemLabel="បុគ្គលិក"
+          />
         }
       >
         <div className="overflow-x-auto">
@@ -454,7 +520,7 @@ export default function DriversPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((d) => {
+                pagedDrivers.map((d) => {
                   const fullName = `${d.first_name} ${d.last_name}`.trim();
                   const expiry = d.license_expiry
                     ? formatDateTime(d.license_expiry).date
@@ -520,28 +586,16 @@ export default function DriversPage() {
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleResetPassword(d)}
-                            title="កំណត់លេខសម្ងាត់ថ្មី"
-                            className={ui.iconBtn}
-                          >
-                            <KeyRound className="h-4 w-4" />
-                          </button>
-                          <select
+                          <StatusDropdown<AccountStatus>
                             value={d.status}
-                            onChange={(e) =>
-                              handleStatusChange(
-                                d.staff_id,
-                                e.target.value as AccountStatus
-                              )
+                            options={STAFF_STATUS_OPTIONS}
+                            triggerMeta={STAFF_TRIGGER_META}
+                            ariaLabel="ជ្រើសរើសស្ថានភាពបុគ្គលិក"
+                            loading={updatingStatusId === d.staff_id}
+                            onChange={(status) =>
+                              handleStatusChange(d.staff_id, status)
                             }
-                            className="rounded-lg border border-line bg-white px-2 py-1 text-xs text-ink"
-                          >
-                            <option value="active">សកម្ម</option>
-                            <option value="inactive">អសកម្ម</option>
-                            <option value="suspended">ផ្អាក</option>
-                          </select>
+                          />
                         </div>
                       </td>
                     </tr>
@@ -554,131 +608,36 @@ export default function DriversPage() {
       </DataCard>
 
       {/* Create / Edit Staff Modal */}
-      <ModalShell
+      <StaffFormModal
+        key={editingStaff?.staff_id ?? (showModal ? "create" : "closed")}
         open={showModal}
+        editingStaff={editingStaff}
+        firstName={firstName}
+        lastName={lastName}
+        email={email}
+        phone={phone}
+        password={password}
+        role={role}
+        birthday={birthday}
+        licenseNumber={licenseNumber}
+        licenseExpiry={licenseExpiry}
+        submitting={submitting}
+        error={formError}
+        onFirstNameChange={setFirstName}
+        onLastNameChange={setLastName}
+        onEmailChange={setEmail}
+        onPhoneChange={setPhone}
+        onPasswordChange={setPassword}
+        onRoleChange={setRole}
+        onBirthdayChange={setBirthday}
+        onLicenseNumberChange={setLicenseNumber}
+        onLicenseExpiryChange={setLicenseExpiry}
+        onSubmit={handleSubmit}
         onClose={() => {
           setShowModal(false);
           setFormError("");
         }}
-        title={
-          editingStaff ? "កែប្រែព័ត៌មានបុគ្គលិក" : "បន្ថែមបុគ្គលិកថ្មី"
-        }
-        error={formError}
-      >
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={ui.label}>នាមខ្លួន</label>
-              <input
-                required
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                className={ui.input}
-              />
-            </div>
-            <div>
-              <label className={ui.label}>នាមត្រកូល</label>
-              <input
-                required
-                value={lastName}
-                onChange={(e) => setLastName(e.target.value)}
-                className={ui.input}
-              />
-            </div>
-          </div>
-          <div>
-            <label className={ui.label}>អ៊ីម៉ែល</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={ui.input}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={ui.label}>លេខទូរស័ព្ទ</label>
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="012334343"
-                className={ui.input}
-              />
-            </div>
-            <div>
-              <label className={ui.label}>តួនាទី</label>
-              <select
-                value={role}
-                onChange={(e) =>
-                  setRole(e.target.value as "DRIVER" | "STAFF" | "ADMIN")
-                }
-                className={ui.input}
-              >
-                <option value="DRIVER">DRIVER (អ្នកបើកបរ)</option>
-                <option value="STAFF">STAFF (បុគ្គលិក)</option>
-                {editingStaff && <option value="ADMIN">ADMIN</option>}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label className={ui.label}>ថ្ងៃកំណើត</label>
-            <input
-              type="date"
-              value={birthday}
-              onChange={(e) => setBirthday(e.target.value)}
-              className={ui.input}
-            />
-          </div>
-          {!editingStaff && (
-            <div>
-              <label className={ui.label}>លេខសម្ងាត់</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={ui.input}
-              />
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={ui.label}>លេខប័ណ្ណបើកបរ</label>
-              <input
-                value={licenseNumber}
-                onChange={(e) => setLicenseNumber(e.target.value)}
-                className={ui.input}
-              />
-            </div>
-            <div>
-              <label className={ui.label}>ថ្ងៃផុតកំណត់</label>
-              <input
-                type="date"
-                value={licenseExpiry}
-                onChange={(e) => setLicenseExpiry(e.target.value)}
-                className={ui.input}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setShowModal(false);
-                setFormError("");
-              }}
-              className={ui.secondaryBtn}
-            >
-              បោះបង់
-            </button>
-            <button type="submit" disabled={submitting} className={ui.primaryBtn}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              រក្សាទុក
-            </button>
-          </div>
-        </form>
-      </ModalShell>
+      />
 
       {/* Driver Trip History Modal */}
       <ModalShell
